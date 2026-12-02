@@ -317,11 +317,17 @@ static int FM50AF_Open(struct inode * a_pstInode, struct file * a_pstFile)
     FM50AFDB("[FM50AF] FM50AF_Open - Start\n");
 
 
+    /* 原厂 4.4 只有一个打开者；8.1 的相机桥里 host 进程会一直占着 /dev/FM50AF
+     * （proxy 的 release/close 是 no-op），导致之后每个相机会话的
+     * LensDrv::init() open() 都 EBUSY -> m_pMcuDrv=NULL -> AF 完全不动。
+     * 允许重复打开即可；驱动状态本来就是全局的。 */
+#if 0
     if(g_s4FM50AF_Opened)
     {
         FM50AFDB("[FM50AF] the device is opened \n");
         return -EBUSY;
     }
+#endif
 
     /* 原厂 4.4 出货内核在 open 时先连发三条 2 字节命令
      * （FM50AF_Open @ 0xc0463d74，值取自静态表 0xc0716360）。8.1 源码树没有这段。 */
