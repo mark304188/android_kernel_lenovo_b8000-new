@@ -15,6 +15,9 @@
 #include "../camera/kd_camera_hw.h"
 
 #define LENS_I2C_BUSNUM 1
+/* 0x18 是 8 位写地址；FM50AF_i2c_probe() 里会做 "addr >>= 1" 变成
+ * 7 位的 0x0c（4.4 出货内核 0xc046418c 也是同样的 lsr #1）。
+ * 这里千万不要直接写 0x0c，否则 probe 再右移一次变成 0x06，i2c 全 NACK。 */
 static struct i2c_board_info __initdata kd_lens_dev={ I2C_BOARD_INFO("FM50AF", 0x18)};
 
 
@@ -329,10 +332,13 @@ static int FM50AF_Open(struct inode * a_pstInode, struct file * a_pstFile)
     }
 #endif
 
-    /* 原厂 4.4 出货内核在 open 时先连发三条 2 字节命令
-     * （FM50AF_Open @ 0xc0463d74，值取自静态表 0xc0716360）。8.1 源码树没有这段。 */
+    /* 4.4 出货内核 FM50AF_Open @0xc0463d74 从静态表 0xc0716360 依次发
+     * 4 条命令：94 46、9c 6e、a4 84、8c 63。8.1 源码树/我们之前的补丁漏了
+     * 第 3 条 a4 84——i2c 会 ACK、寄存器也回显，但 VCM 不进工作模式，
+     * 表现为“位置在变、镜片不动”（2026-12-02 静态对照 kernel44.raw）。 */
     s4FM50AF_WriteRaw(0x94, 0x46);
     s4FM50AF_WriteRaw(0x9c, 0x6e);
+    s4FM50AF_WriteRaw(0xa4, 0x84);
     s4FM50AF_WriteRaw(0x8c, 0x63);
 
     spin_lock(&g_FM50AF_SpinLock);
